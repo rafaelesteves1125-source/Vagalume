@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vagalume na Live</title>
+<style>
+  html,body{margin:0;height:100%;background:#05070f;overflow:hidden}
+  canvas{display:block;margin:auto}
+  form{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#05070fdd;font:700 20px system-ui,sans-serif;color:#fff}
+  form[hidden]{display:none}
+  input,button{font:inherit;padding:14px;border-radius:12px;border:0;width:min(75vw,300px);box-sizing:border-box}
+  button{background:#ffe45c;color:#05070f}
+  #teste{background:#2a3550;color:#fff}
+</style>
+</head>
+<body>
+<canvas id="c" width="720" height="1280"></canvas>
+<form id="f">
+  <label for="u">Nome da conta do TikTok</label>
+  <input id="u" placeholder="@suaconta" autocapitalize="none" autocorrect="off" spellcheck="false">
+  <button>Conectar</button>
+  <button type="button" id="teste">Só testar</button>
+</form>
+<script>
+const c = document.getElementById('c'), g = c.getContext('2d');
+const W = 720, H = 1280;
+const VELOCIDADE = 0.5;   // pilares por segundo (mude aqui)
+const ESPACO = 420, LARGURA = 120, VAO = 360, XV = 230;
+
+function ajustar(){ const s = Math.min(innerWidth/W, innerHeight/H); c.style.width = W*s+'px'; c.style.height = H*s+'px'; }
+addEventListener('resize', ajustar); ajustar();
+
+let pos = 0, pendente = 0, recorde = 0, estado = 'Modo teste (sem live)', avisos = [], antes = performance.now();
+
+// altura do vão de cada pilar: sempre a mesma, para voltar mostrar o mesmo caminho
+const centro = k => { const r = Math.sin(k*91.7+13.3)*43758.5453; return 450 + (r-Math.floor(r))*430; };
+
+function presente(direcao, qtd, quem){
+  pendente += direcao*qtd;
+  pendente = Math.max(pendente, -pos);      // não volta antes do início
+  avisos.unshift({ direcao, qtd, quem, t: 0 });
+  avisos.length = Math.min(avisos.length, 4);
+}
+
+// pilar k é "passado" quando pos chega em k
+function alturaVagalume(p){
+  const k = Math.floor(p), f = p-k;
+  const folga = (LARGURA/2+34)/ESPACO;      // mantém a altura enquanto cruza o pilar
+  const u = Math.min(1, Math.max(0, (f-folga)/(1-2*folga)));
+  const a = centro(Math.max(1,k)), b = centro(k+1);
+  return a + (b-a)*u*u*(3-2*u);
+}
+
+function pilar(x, y, h, pontaEmbaixo){
+  const grad = g.createLinearGradient(x, 0, x+LARGURA, 0);
+  grad.addColorStop(0,'#3b2a7a'); grad.addColorStop(.45,'#8f7bff'); grad.addColorStop(1,'#2a1d5c');
+  g.fillStyle = grad;
+  const p = 46;
+  g.beginPath();
+  if (pontaEmbaixo){ g.moveTo(x,y); g.lineTo(x+LARGURA,y); g.lineTo(x+LARGURA,y+h-p); g.lineTo(x+LARGURA/2,y+h); g.lineTo(x,y+h-p); }
+  else { g.moveTo(x,y+p); g.lineTo(x+LARGURA/2,y); g.lineTo(x+LARGURA,y+p); g.lineTo(x+LARGURA,y+h); g.lineTo(x,y+h); }
+  g.closePath(); g.fill();
+  g.strokeStyle = '#c9bfff'; g.lineWidth = 3; g.stroke();
+}
+
+function texto(t, x, y, tam, cor, alinh='center'){
+  g.font = `800 ${tam}px system-ui, sans-serif`; g.textAlign = alinh;
+  g.lineWidth = tam/7; g.strokeStyle = '#05070f'; g.lineJoin = 'round';
+  g.strokeText(t,x,y); g.fillStyle = cor; g.fillText(t,x,y);
+}
+
+function quadro(agora){
+  const dt = Math.min(.05, (agora-antes)/1000); antes = agora;
+  pos += VELOCIDADE*dt;
+  if (pendente){
+    const passo = Math.sign(pendente)*Math.min(Math.abs(pendente), dt*Math.max(2.5, Math.abs(pendente)*3));
+    pos = Math.max(0, pos+passo);
+    pendente -= passo;
+    if (Math.abs(pendente) < 1e-6) pendente = 0;
+  }
+  const atual = Math.floor(pos+1e-6); recorde = Math.max(recorde, atual);
+
+  const fundo = g.createLinearGradient(0,0,0,H);
+  fundo.addColorStop(0,'#070b1f'); fundo.addColorStop(1,'#14324a');
+  g.fillStyle = fundo; g.fillRect(0,0,W,H);
+  for (let i=0;i<70;i++){
+    const x = ((i*197.3 - pos*ESPACO*(.08+(i%3)*.06))%W+W)%W, y = (i*331.7)%H;
+    g.fillStyle = `rgba(200,230,255,${.2+(i%5)*.12})`; g.fillRect(x,y,3,3);
+  }
+
+  for (let k=Math.max(1,Math.floor(pos)-1); k<=Math.floor(pos)+3; k++){
+    const x = XV + (k-pos)*ESPACO - LARGURA/2, m = centro(k);
+    pilar(x, -5, m-VAO/2+5, true);
+    pilar(x, m+VAO/2, H-(m+VAO/2)+5, false);
+    texto(k, x+LARGURA/2, m+VAO/2+100, 44, '#fff');
+  }
+
+  const y = alturaVagalume(pos) + Math.sin(agora/170)*14;
+  const luz = g.createRadialGradient(XV,y,4,XV,y,95);
+  luz.addColorStop(0,'rgba(255,240,130,.9)'); luz.addColorStop(1,'rgba(255,240,130,0)');
+  g.fillStyle = luz; g.beginPath(); g.arc(XV,y,95,0,7); g.fill();
+  const asa = Math.sin(agora/45)*.5;
+  g.fillStyle = 'rgba(210,235,255,.75)';
+  for (const d of [-18,6]){ g.beginPath(); g.ellipse(XV+d,y-28,13,28,-.5+asa,0,7); g.fill(); }
+  g.fillStyle = '#ffe45c'; g.beginPath(); g.ellipse(XV-14,y,26,22,0,0,7); g.fill();
+  g.fillStyle = '#33264f'; g.beginPath(); g.ellipse(XV+12,y-3,25,19,0,0,7); g.fill();
+  g.fillStyle = '#fff'; g.beginPath(); g.arc(XV+24,y-8,7,0,7); g.fill();
+
+  texto('PILAR', W/2, 90, 36, '#c9bfff');
+  texto(atual, W/2, 200, 120, '#fff');
+  texto('Recorde: '+recorde, W/2, 252, 30, '#9fd8ff');
+  texto('🌹 Rosa = volta 1', 30, H-90, 38, '#ff9db0', 'left');
+  texto('GG = avança 1 ⏩', W-30, H-90, 38, '#8dffb0', 'right');
+  texto(estado, W/2, H-30, 22, '#8aa0b8');
+
+  avisos.forEach((a,i)=>{
+    a.t += dt;
+    g.globalAlpha = Math.max(0, Math.min(1, 4-a.t));
+    const nome = a.quem.length>16 ? a.quem.slice(0,15)+'…' : a.quem;
+    texto(`${nome} ${a.direcao<0?'voltou':'avançou'} ${a.qtd}!`, W/2, 320+i*56, 40, a.direcao<0?'#ff9db0':'#8dffb0');
+    g.globalAlpha = 1;
+  });
+  avisos = avisos.filter(a=>a.t<4);
+  requestAnimationFrame(quadro);
+}
+requestAnimationFrame(quadro);
+
+const f = document.getElementById('f'), campo = document.getElementById('u');
+let ws, conta = '';
+try { campo.value = localStorage.getItem('conta') || ''; } catch {}
+
+const pedir = () => ws.readyState === 1 && conta && ws.send(JSON.stringify({ tipo:'conectar', usuario:conta }));
+function ligar(){
+  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
+  ws.onopen = pedir;
+  ws.onmessage = e => {
+    const m = JSON.parse(e.data);
+    if (m.tipo === 'estado') estado = m.texto;
+    if (m.tipo === 'presente') presente(m.direcao, m.qtd, m.quem);
+  };
+  ws.onclose = () => { estado = 'Reconectando ao servidor…'; setTimeout(ligar, 3000); };
+}
+ligar();
+// mantém o servidor gratuito acordado
+setInterval(() => ws.readyState === 1 && ws.send('{"tipo":"ping"}'), 240000);
+
+// mantém a tela do celular acesa
+const acordar = () => navigator.wakeLock?.request('screen').catch(() => {});
+document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && acordar());
+
+f.onsubmit = e => {
+  e.preventDefault();
+  conta = campo.value.trim().replace(/^@/, '');
+  if (!conta) return campo.focus();
+  try { localStorage.setItem('conta', conta); } catch {}
+  f.hidden = true; acordar(); pedir();
+};
+document.getElementById('teste').onclick = () => { f.hidden = true; acordar(); };
+// toque no texto do topo para trocar de conta
+c.addEventListener('click', e => { if (e.offsetY < c.clientHeight*.2) f.hidden = false; });
+// no modo teste, toque embaixo: esquerda = Rosa, direita = GG
+c.addEventListener('click', e => {
+  if (!conta && e.offsetY > c.clientHeight*.85) presente(e.offsetX < c.clientWidth/2 ? -1 : 1, 1, 'Teste');
+});
+
+// teste: tecla R simula Rosa, tecla G simula GG
+addEventListener('keydown', e => {
+  const t = e.key.toLowerCase();
+  if (t === 'r') presente(-1,1,'Teste');
+  if (t === 'g') presente(1,1,'Teste');
+});
+</script>
+</body>
+  </html>
