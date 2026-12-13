@@ -1,0 +1,12 @@
+{
+  "name": "vagalume-live",
+  "version": "1.0.0",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "tiktok-live-connector": "^2.6.0",
+    "ws": "^8.23.2"
+  }
+}
